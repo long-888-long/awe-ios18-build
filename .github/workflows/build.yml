@@ -134,13 +134,7 @@ jobs:
                   } else if glass.isIdentity {
                       self
                   } else {
-                      self
-                          .background(.ultraThinMaterial, in: shape)
-                          .overlay {
-                              if let tint = glass.tintColor { shape.fill(tint) }
-                              shape.stroke(.white.opacity(0.18), lineWidth: 0.5)
-                          }
-                          .allowsHitTesting(false)
+                      self.background(.ultraThinMaterial, in: shape)
                   }
               }
 
