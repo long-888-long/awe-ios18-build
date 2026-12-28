@@ -22,6 +22,11 @@ jobs:
               if t!=o: p.write_text(t)
           p=pathlib.Path('project.yml'); p.write_text(p.read_text().replace('iOS: "26.0"','iOS: "18.0"'))
           p=pathlib.Path('Packages/AweCore/Package.swift'); p.write_text(p.read_text().replace('.iOS(.v26)','.iOS("18.0")'))
+          p=pathlib.Path('Packages/AweCore/Sources/AweCore/Danmaku/DanmakuView.swift'); t=p.read_text()
+          t=t.replace('setNeedsUpdateProperties()', 'if #available(iOS 26.0, *) { setNeedsUpdateProperties() } else { aweUpdateProperties() }')
+          t=t.replace('public override func updateProperties() {\n        super.updateProperties()', '@available(iOS 26.0, *)\n    public override func updateProperties() {\n        super.updateProperties()\n        aweUpdateProperties()\n    }\n    func aweUpdateProperties() {')
+          t=t.replace('public override func layoutSubviews() {\n        super.layoutSubviews()', 'public override func layoutSubviews() {\n        super.layoutSubviews()\n        if #unavailable(iOS 26.0) { aweUpdateProperties() }')
+          p.write_text(t)
           PYEOF
           cat > Awe/Shared/Compat.swift <<'SWIFTEOF'
           import SwiftUI
@@ -70,3 +75,7 @@ jobs:
         with:
           name: Awe-iOS18
           path: src/build/Awe.ipa
+
+
+
+
