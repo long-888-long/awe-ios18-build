@@ -85,6 +85,8 @@ jobs:
           t=p.read_text()
           assert '    static let enabled = true' in t
           t=t.replace('    static let enabled = true','    static var enabled: Bool { if #available(iOS 26.0, *) { return true }; return false }')
+          assert '        guard enabled else { return DYMedia.asset(remote) }' in t
+          t=t.replace('        guard enabled else { return DYMedia.asset(remote) }','        guard enabled else { return DYMedia.asset(DYVideoQuality.choice(for: item)?.url ?? remote) }')
           p.write_text(t)
           p=pathlib.Path('Packages/AweCore/Sources/AweCore/Public/PlayerPool.swift')
           t=p.read_text()
@@ -138,6 +140,7 @@ jobs:
                               if let tint = glass.tintColor { shape.fill(tint) }
                               shape.stroke(.white.opacity(0.18), lineWidth: 0.5)
                           }
+                          .allowsHitTesting(false)
                   }
               }
 
