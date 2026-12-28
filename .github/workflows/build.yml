@@ -1,0 +1,72 @@
+name: build-awe-ios18
+on: [workflow_dispatch]
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - run: git clone --depth 1 https://github.com/huami1314/Awe.git src
+      - name: Patch to iOS 18
+        run: |
+          cd src
+          python3 - <<'PYEOF'
+          import pathlib, re
+          for p in pathlib.Path('Awe').rglob('*.swift'):
+              t=p.read_text(); o=t
+              t=t.replace('.glassEffect(', '.aweGlass(')
+              t=t.replace('GlassEffectContainer {', 'AweGlassContainer {')
+              t=re.sub(r'\.scrollEdgeEffectStyle\([^)]*\)', '.aweScrollEdge()', t)
+              t=t.replace('.safeAreaBar(edge: .bottom)', '.aweSafeAreaBar(edge: .bottom)')
+              t=t.replace('.safeAreaBar(edge: .top)', '.aweSafeAreaBar(edge: .top)')
+              t=t.replace('.toolbar(removing: hasSideStrip ? .title : nil)', '.aweToolbarRemovingTitle(hasSideStrip)')
+              if t!=o: p.write_text(t)
+          p=pathlib.Path('project.yml'); p.write_text(p.read_text().replace('iOS: "26.0"','iOS: "18.0"'))
+          p=pathlib.Path('Packages/AweCore/Package.swift'); p.write_text(p.read_text().replace('.iOS(.v26)','.iOS("18.0")'))
+          PYEOF
+          cat > Awe/Shared/Compat.swift <<'SWIFTEOF'
+          import SwiftUI
+          struct AweGlass {
+              var tintColor: Color?
+              var isIdentity = false
+              static var regular: AweGlass { AweGlass() }
+              static var identity: AweGlass { AweGlass(isIdentity: true) }
+              func tint(_ color: Color) -> AweGlass { var g = self; g.tintColor = color; return g }
+              func interactive() -> AweGlass { self }
+              @available(iOS 26.0, *)
+              var system: Glass {
+                  if isIdentity { return .identity }
+                  var g = Glass.regular
+                  if let tintColor { g = g.tint(tintColor) }
+                  return g
+              }
+          }
+          struct AweGlassContainer<Content: View>: View {
+              @ViewBuilder var content: Content
+              var body: some View {
+                  if #available(iOS 26.0, *) { GlassEffectContainer { content } } else { content }
+              }
+          }
+          extension View {
+              @ViewBuilder func aweGlass<S: Shape>(_ glass: AweGlass, in shape: S) -> some View {
+                  if #available(iOS 26.0, *) { self.glassEffect(glass.system, in: shape) }
+                  else if glass.isIdentity { self }
+                  else { self.background(.ultraThinMaterial, in: shape).overlay { if let tint = glass.tintColor { shape.fill(tint) }; shape.stroke(.white.opacity(0.18), lineWidth: 0.5) } }
+              }
+              @ViewBuilder func aweSafeAreaBar<Bar: View>(edge: VerticalEdge, @ViewBuilder content: () -> Bar) -> some View {
+                  if #available(iOS 26.0, *) { self.safeAreaBar(edge: edge) { content() } } else { self.safeAreaInset(edge: edge) { content() } }
+              }
+              @ViewBuilder func aweToolbarRemovingTitle(_ remove: Bool) -> some View {
+                  if #available(iOS 26.0, *) { self.toolbar(removing: remove ? .title : nil) } else { self }
+              }
+              @ViewBuilder func aweScrollEdge() -> some View {
+                  if #available(iOS 26.0, *) { self.scrollEdgeEffectStyle(.soft, for: .all) } else { self }
+              }
+          }
+          SWIFTEOF
+      - run: sudo xcode-select -s "/Applications/Xcode_27.2.app" || sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | tail -1)"
+      - run: brew install xcodegen || true
+      - run: cd src && scripts/build-ipa.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Awe-iOS18
+          path: src/build/Awe.ipa
