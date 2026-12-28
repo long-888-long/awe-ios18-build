@@ -14,7 +14,7 @@ jobs:
           for p in pathlib.Path('Awe').rglob('*.swift'):
               t=p.read_text(); o=t
               t=t.replace('.glassEffect(', '.aweGlass(')
-              t=t.replace('GlassEffectContainer {', 'AweGlassContainer {')
+              t=re.sub(r'GlassEffectContainer(?:\(spacing:\s*([\d.]+)\))?\s*\{', lambda m: 'AweGlassContainer(spacing: %s) {' % (m.group(1) or 'nil'), t)
               t=re.sub(r'\.scrollEdgeEffectStyle\([^)]*\)', '.aweScrollEdge()', t)
               t=t.replace('.safeAreaBar(edge: .bottom)', '.aweSafeAreaBar(edge: .bottom)')
               t=t.replace('.safeAreaBar(edge: .top)', '.aweSafeAreaBar(edge: .top)')
@@ -103,11 +103,11 @@ jobs:
               }
           }
 
-          struct AweGlassContainer<Content: View>: View {
+          struct AweGlassContainer<Content: View>: View { var spacing: CGFloat? = nil;
               @ViewBuilder var content: Content
               var body: some View {
                   if #available(iOS 26.0, *) {
-                      GlassEffectContainer { content }
+                      GlassEffectContainer(spacing: spacing) { content }
                   } else {
                       content
                   }
