@@ -12,60 +12,81 @@ jobs:
           python3 - <<'PYEOF'
           import pathlib, re
           for p in pathlib.Path('Awe').rglob('*.swift'):
-              t=p.read_text(); o=t
-              t=t.replace('.glassEffect(', '.aweGlass(')
-              t=t.replace('GlassEffectContainer {', 'AweGlassContainer {')
-              t=re.sub(r'\.scrollEdgeEffectStyle\([^)]*\)', '.aweScrollEdge()', t)
-              t=t.replace('.safeAreaBar(edge: .bottom)', '.aweSafeAreaBar(edge: .bottom)')
-              t=t.replace('.safeAreaBar(edge: .top)', '.aweSafeAreaBar(edge: .top)')
-              t=t.replace('.toolbar(removing: hasSideStrip ? .title : nil)', '.aweToolbarRemovingTitle(hasSideStrip)')
-              if t!=o: p.write_text(t)
+            t=p.read_text(); o=t
+            t=t.replace('.glassEffect(', '.aweGlass(')
+            t=t.replace('GlassEffectContainer {', 'AweGlassContainer {')
+            t=re.sub(r'\.scrollEdgeEffectStyle\([^)]*\)', '.aweScrollEdge()', t)
+            t=t.replace('.safeAreaBar(edge: .bottom)', '.aweSafeAreaBar(edge: .bottom)')
+            t=t.replace('.safeAreaBar(edge: .top)', '.aweSafeAreaBar(edge: .top)')
+            t=t.replace('.toolbar(removing: hasSideStrip ? .title : nil)', '.aweToolbarRemovingTitle(hasSideStrip)')
+            t=t.replace('.buttonStyle(.glassProminent)', '.aweGlassButton(prominent: true)')
+            t=t.replace('.buttonStyle(.glass)', '.aweGlassButton(prominent: false)')
+            t=re.sub(r'\.labelIconToTitleSpacing\(([^)]*)\)', r'.aweLabelSpacing(\1)', t)
+            t=t.replace('.sharedBackgroundVisibility(.hidden)', '.aweSharedBackgroundHidden()')
+            if t!=o: p.write_text(t)
           p=pathlib.Path('project.yml'); p.write_text(p.read_text().replace('iOS: "26.0"','iOS: "18.0"'))
           p=pathlib.Path('Packages/AweCore/Package.swift'); p.write_text(p.read_text().replace('.iOS(.v26)','.iOS("18.0")'))
           p=pathlib.Path('Packages/AweCore/Sources/AweCore/Danmaku/DanmakuView.swift'); t=p.read_text()
           t=t.replace('setNeedsUpdateProperties()', 'if #available(iOS 26.0, *) { setNeedsUpdateProperties() } else { aweUpdateProperties() }')
-          t=t.replace('public override func updateProperties() {\n        super.updateProperties()', '@available(iOS 26.0, *)\n    public override func updateProperties() {\n        super.updateProperties()\n        aweUpdateProperties()\n    }\n    func aweUpdateProperties() {')
+          t=t.replace('public override func updateProperties() {\n        super.updateProperties()', '@available(iOS 26.0, *)\n    public override func updateProperties() {\n        super.updateProperties()\n    }\n    public func aweUpdateProperties() {\n')
           t=t.replace('public override func layoutSubviews() {\n        super.layoutSubviews()', 'public override func layoutSubviews() {\n        super.layoutSubviews()\n        if #unavailable(iOS 26.0) { aweUpdateProperties() }')
+          p.write_text(t)
+          p=pathlib.Path('Awe/Shared/Locator.swift'); t=p.read_text()
+          t=t.replace('guard let r = MKReverseGeocodingRequest(location: l) else { return nil }', 'if #available(iOS 26.0, *) {\n        guard let r = MKReverseGeocodingRequest(location: l) else { return nil }')
+          t=t.replace('return a.cityName.flatMap(City.init(named:)) ?? a.cityWithContext.flatMap(City.init(named:))', 'return a.cityName.flatMap(City.init(named:)) ?? a.cityWithContext.flatMap(City.init(named:))\n        }\n        let p = (try? await CLGeocoder().reverseGeocodeLocation(l, preferredLocale: Locale(identifier: "zh_CN")))?.first\n        return p?.locality.flatMap(City.init(named:)) ?? p?.administrativeArea.flatMap(City.init(named:))')
           p.write_text(t)
           PYEOF
           cat > Awe/Shared/Compat.swift <<'SWIFTEOF'
           import SwiftUI
           struct AweGlass {
-              var tintColor: Color?
-              var isIdentity = false
-              static var regular: AweGlass { AweGlass() }
-              static var identity: AweGlass { AweGlass(isIdentity: true) }
-              func tint(_ color: Color) -> AweGlass { var g = self; g.tintColor = color; return g }
-              func interactive() -> AweGlass { self }
-              @available(iOS 26.0, *)
-              var system: Glass {
-                  if isIdentity { return .identity }
-                  var g = Glass.regular
-                  if let tintColor { g = g.tint(tintColor) }
-                  return g
-              }
+            var tintColor: Color?
+            var isIdentity = false
+            static var regular: AweGlass { AweGlass() }
+            static var identity: AweGlass { AweGlass(isIdentity: true) }
+            func tint(_ color: Color) -> AweGlass { var g = self; g.tintColor = color; return g }
+            func interactive() -> AweGlass { self }
+            @available(iOS 26.0, *)
+            var system: Glass {
+              if isIdentity { return .identity }
+              var g = Glass.regular
+              if let tintColor { g = g.tint(tintColor) }
+              return g
+            }
           }
           struct AweGlassContainer<Content: View>: View {
-              @ViewBuilder var content: Content
-              var body: some View {
-                  if #available(iOS 26.0, *) { GlassEffectContainer { content } } else { content }
-              }
+            @ViewBuilder var content: Content
+            var body: some View {
+              if #available(iOS 26.0, *) { GlassEffectContainer { content } } else { content }
+            }
           }
           extension View {
-              @ViewBuilder func aweGlass<S: Shape>(_ glass: AweGlass, in shape: S) -> some View {
-                  if #available(iOS 26.0, *) { self.glassEffect(glass.system, in: shape) }
-                  else if glass.isIdentity { self }
-                  else { self.background(.ultraThinMaterial, in: shape).overlay { if let tint = glass.tintColor { shape.fill(tint) }; shape.stroke(.white.opacity(0.18), lineWidth: 0.5) } }
-              }
-              @ViewBuilder func aweSafeAreaBar<Bar: View>(edge: VerticalEdge, @ViewBuilder content: () -> Bar) -> some View {
-                  if #available(iOS 26.0, *) { self.safeAreaBar(edge: edge) { content() } } else { self.safeAreaInset(edge: edge) { content() } }
-              }
-              @ViewBuilder func aweToolbarRemovingTitle(_ remove: Bool) -> some View {
-                  if #available(iOS 26.0, *) { self.toolbar(removing: remove ? .title : nil) } else { self }
-              }
-              @ViewBuilder func aweScrollEdge() -> some View {
-                  if #available(iOS 26.0, *) { self.scrollEdgeEffectStyle(.soft, for: .all) } else { self }
-              }
+            @ViewBuilder func aweGlass<S: Shape>(_ glass: AweGlass, in shape: S) -> some View {
+              if #available(iOS 26.0, *) { self.glassEffect(glass.system, in: shape) }
+              else if glass.isIdentity { self }
+              else { self.background(.ultraThinMaterial, in: shape).overlay { if let tint = glass.tintColor { shape.fill(tint) }; shape.stroke(.white.opacity(0.18), lineWidth: 0.5) } }
+            }
+            @ViewBuilder func aweSafeAreaBar<Bar: View>(edge: VerticalEdge, @ViewBuilder content: () -> Bar) -> some View {
+              if #available(iOS 26.0, *) { self.safeAreaBar(edge: edge) { content() } } else { self.safeAreaInset(edge: edge) { content() } }
+            }
+            @ViewBuilder func aweToolbarRemovingTitle(_ remove: Bool) -> some View {
+              if #available(iOS 26.0, *) { self.toolbar(removing: remove ? .title : nil) } else { self }
+            }
+            @ViewBuilder func aweScrollEdge() -> some View {
+              if #available(iOS 26.0, *) { self.scrollEdgeEffectStyle(.soft, for: .all) } else { self }
+            }
+            @ViewBuilder func aweGlassButton(prominent: Bool) -> some View {
+              if #available(iOS 26.0, *) {
+                if prominent { self.buttonStyle(.glassProminent) } else { self.buttonStyle(.glass) }
+              } else if prominent { self.buttonStyle(.borderedProminent) } else { self.buttonStyle(.bordered) }
+            }
+            @ViewBuilder func aweLabelSpacing(_ spacing: CGFloat) -> some View {
+              if #available(iOS 26.0, *) { self.labelIconToTitleSpacing(spacing) } else { self }
+            }
+          }
+          extension ToolbarContent {
+            @ToolbarContentBuilder func aweSharedBackgroundHidden() -> some ToolbarContent {
+              if #available(iOS 26.0, *) { self.sharedBackgroundVisibility(.hidden) } else { self }
+            }
           }
           SWIFTEOF
       - run: sudo xcode-select -s "/Applications/Xcode_27.2.app" || sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | tail -1)"
@@ -75,7 +96,3 @@ jobs:
         with:
           name: Awe-iOS18
           path: src/build/Awe.ipa
-
-
-
-
