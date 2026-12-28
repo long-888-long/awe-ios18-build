@@ -81,6 +81,16 @@ jobs:
                   "        return (p.locality ?? p.subAdministrativeArea ?? p.administrativeArea).flatMap(City.init(named:))",
                   "    }"]))
           p.write_text(t)
+          p=pathlib.Path('Packages/AweCore/Sources/AweCore/Media/DYStreamCache.swift')
+          t=p.read_text()
+          assert '    static let enabled = true' in t
+          t=t.replace('    static let enabled = true','    static var enabled: Bool { if #available(iOS 26.0, *) { return true }; return false }')
+          p.write_text(t)
+          p=pathlib.Path('Packages/AweCore/Sources/AweCore/Public/PlayerPool.swift')
+          t=p.read_text()
+          assert '        _ = await ready(item, timeout: 30)' in t
+          t=t.replace('        _ = await ready(item, timeout: 30)','        if #available(iOS 26.0, *) { _ = await ready(item, timeout: 30) }')
+          p.write_text(t)
           PYEOF
           cat > Awe/Shared/Compat.swift <<'SWIFTEOF'
           import SwiftUI
