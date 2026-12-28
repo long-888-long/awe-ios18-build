@@ -55,6 +55,32 @@ jobs:
                   "    private func applyProperties() {",
                   ""]))
           p.write_text(t)
+          # Locator: MKReverseGeocodingRequest/addressRepresentations are iOS 26+;
+          # on iOS 18 fall back to CLGeocoder for the city name.
+          p=pathlib.Path('Awe/Shared/Locator.swift')
+          t=p.read_text()
+          t=t.replace(
+              "\n".join([
+                  "    private static func city(at l: CLLocation) async -> City? {",
+                  "        guard let r = MKReverseGeocodingRequest(location: l) else { return nil }",
+                  "        r.preferredLocale = Locale(identifier: \"zh_CN\")",
+                  "        guard let a = try? await r.mapItems.first?.addressRepresentations else { return nil }",
+                  "        return a.cityName.flatMap(City.init(named:)) ?? a.cityWithContext.flatMap(City.init(named:))",
+                  "    }"]),
+              "\n".join([
+                  "    private static func city(at l: CLLocation) async -> City? {",
+                  "        if #available(iOS 26.0, *) {",
+                  "            guard let r = MKReverseGeocodingRequest(location: l) else { return nil }",
+                  "            r.preferredLocale = Locale(identifier: \"zh_CN\")",
+                  "            guard let a = try? await r.mapItems.first?.addressRepresentations else { return nil }",
+                  "            return a.cityName.flatMap(City.init(named:)) ?? a.cityWithContext.flatMap(City.init(named:))",
+                  "        }",
+                  "        // iOS 18：MKReverseGeocodingRequest 是 26+ 的，用 CLGeocoder 顶上",
+                  "        let placemarks = try? await CLGeocoder().reverseGeocodeLocation(l, preferredLocale: Locale(identifier: \"zh_CN\"))",
+                  "        guard let p = placemarks?.first else { return nil }",
+                  "        return (p.locality ?? p.subAdministrativeArea ?? p.administrativeArea).flatMap(City.init(named:))",
+                  "    }"]))
+          p.write_text(t)
           PYEOF
           cat > Awe/Shared/Compat.swift <<'SWIFTEOF'
           import SwiftUI
